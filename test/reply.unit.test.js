@@ -74,7 +74,40 @@ test('같은 자리표시자는 한 번만 센다', () => {
 
 test('여는 괄호만 있거나 너무 긴 것은 자리표시자가 아니다', () => {
   assert.deepEqual(collectPlaceholders('a [ b'), []);
-  assert.deepEqual(collectPlaceholders(`[${'x'.repeat(41)}]`), []);
+  assert.deepEqual(collectPlaceholders(`[${'x'.repeat(80)}]`), [`[${'x'.repeat(80)}]`]);
+  assert.deepEqual(collectPlaceholders(`[${'x'.repeat(81)}]`), []);
+});
+
+/**
+ * 🔴 2026-12-22 실측 — 모델이 예시를 붙인 라벨(42·45·50자)이 40자 상한을 넘어 질문 카드·
+ *    「채워 주세요」를 모두 빠져나가 다듬기로 넘어갔다.
+ */
+const LONG_LABELS = [
+  '롤백 계획에 포함할 항목, 예: 데이터 복구 절차, 담당자, 예상 소요 시간',
+  'next step or alternative, e.g., 적절한 시점에 정리해 드리겠습니다',
+  "현재 블로커가 있다면 구체적으로 작성 / 없다면 '현재 특별한 블로커는 없습니다'",
+];
+
+test('🔴 예시가 붙은 긴 라벨도 자리표시자로 잡는다 (실측 3건)', () => {
+  for (const label of LONG_LABELS) {
+    const draft = `확인했습니다. [${label}] 공유드리겠습니다.`;
+    assert.deepEqual(collectPlaceholders(draft), [`[${label}]`]);
+    assert.deepEqual(
+      buildPlaceholderQuestions(draft).map((q) => q.label),
+      [label],
+    );
+    assert.equal(verifyReplyDraft({ draft }, 'How is the migration going?').needsAttention, true);
+  }
+});
+
+test('긴 자리표시자 안의 숫자·요일은 지어낸 값으로 보지 않는다', () => {
+  const draft = '[다음 단계, 예: 금요일 오후 3시까지 롤백 계획 초안을 공유드리겠습니다] 감사합니다.';
+  assert.deepEqual(findUnverifiedSpecifics(draft, 'Any blockers?'), []);
+});
+
+test('줄바꿈이 낀 대괄호는 자리표시자가 아니고, 중첩이면 안쪽만 잡는다', () => {
+  assert.deepEqual(collectPlaceholders('[첫 줄\n둘째 줄]'), []);
+  assert.deepEqual(collectPlaceholders('[[안쪽]]'), ['[안쪽]']);
 });
 
 /* ── 화면 진입점 ────────────────────────────────────────────────────── */

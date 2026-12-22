@@ -20,7 +20,7 @@ import {
 import { useMyPlan, usePlanFeatures } from '../lib/useMyPlan.js';
 import { PlanLimitError } from '../lib/planCache.js';
 import PlanBadge from '../components/PlanBadge.jsx';
-import { QUALITY_IDS, QUALITY_LABELS } from '../core/refine/quality.js';
+import { PLAN_UPSELL_NOTE, QUALITY_IDS, QUALITY_LABELS } from '../core/refine/quality.js';
 import { dashboardPageUrl } from '../lib/dashboardPage.js';
 import { getLocal, setLocal, STORAGE_KEYS } from '../lib/storage.js';
 import {
@@ -3816,9 +3816,11 @@ function ArchiveTab({
         <SnippetsTab items={snippets} onUse={onUseSnippet} onDelete={onDeleteSnippet} />
       </FoldSection>
 
-      {/* 2026-11-05 — 예약은 Pro. 이미 걸어 둔 알림은 그대로 울린다(목록만 숨김 — 지우지 않는다). */}
-      {scheduling && (
+      {/* 2026-11-05 — 예약 만들기는 Pro. 2026-12-22 — 무료여도 걸어 둔 예약이 있으면 보여서 지울 수 있게 한다
+          (알림은 계속 울리는데 지울 곳이 여기뿐이다). 0개면 숨긴다. */}
+      {(scheduling || reservations.length > 0) && (
         <FoldSection title="예약 발송" count={reservations.length}>
+          {!scheduling && <p className="hint">새 예약은 만들 수 없어요 — {PLAN_UPSELL_NOTE}.</p>}
           <ScheduleTab items={reservations} onDelete={onDeleteReservation} />
         </FoldSection>
       )}

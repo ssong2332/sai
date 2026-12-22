@@ -20,7 +20,7 @@
 
 | 항목 | 값 |
 |---|---|
-| 확장 버전 | **v0.1.87** (2026-12-22 — `package.json`과 `src/manifest.js`를 같은 값으로, 확장 동작이 바뀌는 PR마다 올린다) |
+| 확장 버전 | **v0.1.88** (2026-12-22 — `package.json`과 `src/manifest.js`를 같은 값으로, 확장 동작이 바뀌는 PR마다 올린다) |
 | 서버 | **Cloudflare Workers** `sai-refine.aiisgod.workers.dev` — 교정 `/v1/refine`·팀 `/v1/team` (확장 0.1.30~). Cloud Functions는 2026-10-28 삭제 — 서버는 Worker뿐 |
 | 주 provider | Anthropic Claude `claude-haiku-5-5` (사고 끔, 2026-10-23 — Spec §0) · 프롬프트 `refine-v23` |
 | 한도 폴오버 | **anthropic → groq** ([src/core/refine/failover.js](src/core/refine/failover.js)) — Gemini·OpenAI는 명시 요청만 |
