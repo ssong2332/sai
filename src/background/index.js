@@ -10,6 +10,7 @@ import { DAILY_LIMIT_TEXT, dailyLimitText, getCachedPlan, refreshPlan } from '..
 import { TEXT_TOO_LONG_NOTICE } from '../core/refine/limits.js';
 import { PLAN_FEATURES, PLAN_UPSELL_NOTE } from '../core/refine/quality.js';
 import { STORAGE_KEYS } from '../lib/storage.js';
+import { restoreTeamsFromServer } from '../lib/teamClient.js';
 import { runToneReconcile } from '../lib/toneReconcile.js';
 
 // 툴바 아이콘 클릭 → 사이드 패널 열기 (Spec §1 UI 삼원화 — Side Panel 진입점)
@@ -443,7 +444,15 @@ chrome.alarms.onAlarm.addListener((alarm) => {
   if (alarm.name === PLAN_ALARM) refreshPlanQuietly();
 });
 chrome.storage.onChanged.addListener((changes, area) => {
-  if (area === 'local' && changes[STORAGE_KEYS.AUTH]) refreshPlanQuietly();
+  if (area !== 'local' || !changes[STORAGE_KEYS.AUTH]) return;
+  refreshPlanQuietly();
+  /**
+   * 🔴 2026-12-22 B안 — 로그아웃이 팀 목록을 지우므로(`authClient.js` `ACCOUNT_KEYS`), **새로 로그인하면** 서버 명부로
+   *    되살린다. 토큰 갱신(같은 uid)에는 부르지 않는다. 실패는 조용히 — 사이드패널 「복원」 버튼이 남아 있다.
+   */
+  const before = changes[STORAGE_KEYS.AUTH].oldValue?.uid ?? null;
+  const after = changes[STORAGE_KEYS.AUTH].newValue?.uid ?? null;
+  if (after && after !== before) restoreTeamsFromServer().catch(() => {});
 });
 
 /* ── 웹 설정 브리지 (2026-10-24 — `docs/WebSplit.md` 「C — 로컬 브리지」) ─────────────── */

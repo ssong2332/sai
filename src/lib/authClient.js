@@ -231,8 +231,27 @@ export async function getSession() {
   return { uid: stored.uid, email: stored.email ?? '' };
 }
 
+/**
+ * 로그인 세션과 함께 지우는 **계정에 묶인** 저장값 (2026-12-22 사용자 결정 B안).
+ * 🔴 팀 목록·선택한 팀·요금제는 계정의 정보라 로그아웃 뒤 같은 기기의 다음 사람에게 보이면 안 된다 —
+ *    서버에서 되살릴 수 있다(로그인하면 background가 `restoreTeamsFromServer`를 부른다).
+ * 🔴 저장 문구·예약·결정 로그·용어집·사람·프로필은 **지우지 않는다** — 이 기기에만 있는 본문이라(Spec 필수 5)
+ *    지우면 되살릴 길이 없다.
+ */
+export const ACCOUNT_KEYS = Object.freeze([
+  STORAGE_KEYS.AUTH,
+  STORAGE_KEYS.TEAMS,
+  STORAGE_KEYS.TEAM,
+  STORAGE_KEYS.ACTIVE_TEAM,
+  STORAGE_KEYS.PLAN,
+]);
+
+async function clearAccount() {
+  await Promise.all(ACCOUNT_KEYS.map((key) => removeLocal(key)));
+}
+
 export async function signOut() {
-  await removeLocal(STORAGE_KEYS.AUTH);
+  await clearAccount();
 }
 
 /**
@@ -256,7 +275,8 @@ export async function getIdToken({ fetchImpl = globalThis.fetch } = {}) {
   //    전원이 로그아웃됐다. 토큰이 정말 무효일 때(400·401·403)만 아래에서 지운다.
   if (!ok && (status === 429 || status >= 500)) throw new AuthError(AUTH_ERRORS.NETWORK);
   if (!ok || !body?.id_token) {
-    await removeLocal(STORAGE_KEYS.AUTH);
+    // 토큰이 정말 무효면 로그아웃과 같다 — 계정 정보도 함께 지운다(다음에 다른 계정으로 들어와도 옛 팀이 섞이지 않게).
+    await clearAccount();
     throw new AuthError(AUTH_ERRORS.REFRESH_FAILED, body?.error?.message ?? 'no id_token');
   }
 

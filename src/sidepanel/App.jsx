@@ -832,7 +832,7 @@ function AccountCard({ onNotice }) {
     await signOut();
     setSession(null);
     setNote('');
-    onNotice?.('로그아웃했어요 — 이 기기의 설정은 그대로예요');
+    onNotice?.('로그아웃했어요 — 팀 목록은 지웠고, 이 기기의 설정·저장 문구는 그대로예요');
   };
 
   const doSync = async () => {
@@ -2439,6 +2439,16 @@ function TeamTab({ onToast }) {
       })
       .catch(() => {});
     getIdentity().then(setIdentityState);
+  }, []);
+
+  // 🔴 2026-12-22 B안 — 로그아웃(팀 목록 지움)·로그인 뒤 자동 복원(background)이 다른 컨텍스트에서 바꾸므로 따라 그린다.
+  useEffect(() => {
+    if (typeof chrome === 'undefined' || !chrome?.storage?.onChanged) return undefined;
+    const onChanged = (changes, area) => {
+      if (area === 'local' && changes[STORAGE_KEYS.TEAMS]) reload().catch(() => {});
+    };
+    chrome.storage.onChanged.addListener(onChanged);
+    return () => chrome.storage.onChanged.removeListener(onChanged);
   }, []);
 
   if (teams === null) return <p className="empty">불러오는 중…</p>;
