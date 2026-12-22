@@ -94,6 +94,55 @@ test('🔴 저장 세션에 메시지 본문이 들어갈 필드가 없다', asy
   assert.equal(await getSession(), null);
 });
 
+/* ── 로그아웃이 지우는 범위 (2026-12-22 B안) ─────────────────────────── */
+
+async function seedDevice() {
+  await setLocal(STORAGE_KEYS.AUTH, { uid: 'u1', email: 'a@b.com', idToken: 't', refreshToken: 'r', expiresAt: Date.now() - 1000 });
+  await setLocal(STORAGE_KEYS.TEAMS, [{ teamId: 't1', name: '팀', role: 'owner' }]);
+  await setLocal(STORAGE_KEYS.TEAM, { teamId: 't1' });
+  await setLocal(STORAGE_KEYS.ACTIVE_TEAM, 't1');
+  await setLocal(STORAGE_KEYS.PLAN, { plan: 'pro', checkedAt: Date.now() });
+  await setLocal(STORAGE_KEYS.SNIPPETS, [{ id: 's1', text: '저장 문구' }]);
+  await setLocal(STORAGE_KEYS.RESERVATIONS, [{ id: 'r1', text: '예약' }]);
+  await setLocal(STORAGE_KEYS.RECIPIENTS, [{ id: 'p1', name: '사람' }]);
+}
+
+async function assertAccountGoneDeviceKept(label) {
+  for (const key of [STORAGE_KEYS.AUTH, STORAGE_KEYS.TEAMS, STORAGE_KEYS.TEAM, STORAGE_KEYS.ACTIVE_TEAM, STORAGE_KEYS.PLAN]) {
+    assert.equal(await getLocal(key, null), null, `${label}: ${key}가 남았다`);
+  }
+  // 이 기기에만 있는 본문은 남는다 — 지우면 되살릴 길이 없다(Spec 필수 5).
+  assert.equal((await getLocal(STORAGE_KEYS.SNIPPETS, [])).length, 1, `${label}: 저장 문구가 지워졌다`);
+  assert.equal((await getLocal(STORAGE_KEYS.RESERVATIONS, [])).length, 1, `${label}: 예약이 지워졌다`);
+  assert.equal((await getLocal(STORAGE_KEYS.RECIPIENTS, [])).length, 1, `${label}: 사람이 지워졌다`);
+}
+
+async function clearSeed() {
+  for (const key of [STORAGE_KEYS.SNIPPETS, STORAGE_KEYS.RESERVATIONS, STORAGE_KEYS.RECIPIENTS]) await setLocal(key, null);
+}
+
+test('🔴 B안 — 로그아웃은 팀 목록·선택 팀·요금제까지 지우고, 저장 문구·예약·사람은 남긴다', async () => {
+  await seedDevice();
+  await signOut();
+  await assertAccountGoneDeviceKept('로그아웃');
+  await clearSeed();
+});
+
+test('🔴 B안 — 토큰이 무효라 세션이 지워질 때도 계정 정보를 같이 지운다 (다음 계정에 옛 팀이 섞이지 않게)', async () => {
+  await seedDevice();
+  const impl = fakeFetch(() => ({ status: 400, body: { error: { message: 'TOKEN_EXPIRED' } } }));
+  await assert.rejects(() => getIdToken({ fetchImpl: impl }), (e) => e.reason === AUTH_ERRORS.REFRESH_FAILED);
+  await assertAccountGoneDeviceKept('토큰 무효');
+  await clearSeed();
+});
+
+test('🔴 B안 — 새로 로그인하면(uid가 바뀌면) background가 팀 목록을 서버에서 되살린다, 토큰 갱신에는 안 부른다', async () => {
+  const { readFileSync } = await import('node:fs');
+  const bg = readFileSync(new URL('../src/background/index.js', import.meta.url), 'utf8');
+  assert.ok(bg.includes("if (after && after !== before) restoreTeamsFromServer().catch(() => {});"));
+  assert.ok(bg.includes("import { restoreTeamsFromServer } from '../lib/teamClient.js';"));
+});
+
 /* ── 토큰 갱신 ──────────────────────────────────────────────────────── */
 
 test('만료 전이면 저장된 토큰을 그대로 쓴다 — 불필요한 갱신 요청을 보내지 않는다', async () => {
