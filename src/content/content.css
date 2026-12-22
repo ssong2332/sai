@@ -2435,6 +2435,12 @@
   color: var(--ink);
 }
 
+.sai-reply-ask-ctx {
+  display: block;
+  font-weight: 400;
+  color: var(--sub);
+}
+
 .sai-reply-ask-options {
   display: flex;
   flex-wrap: wrap;

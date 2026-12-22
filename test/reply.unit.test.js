@@ -228,7 +228,7 @@ const DELAY_DRAFT =
   '변동이 생기면 바로 알려 드릴게요.';
 
 test('🔴 L29 — 질문은 초안이 비운 칸에서 나온다 (메시지와 무관한 고정 질문이 아니다)', () => {
-  const questions = buildPlaceholderQuestions(collectPlaceholders(DELAY_DRAFT));
+  const questions = buildPlaceholderQuestions(DELAY_DRAFT);
   assert.deepEqual(
     questions.map((q) => q.label),
     ['지연 이유', '예상 일정'],
@@ -240,20 +240,25 @@ test('🔴 L29 — 질문은 초안이 비운 칸에서 나온다 (메시지와 
 });
 
 test('자리표시자가 없으면 묻지 않는다 — 고정 질문으로 되돌아가지 않는다', () => {
-  assert.deepEqual(buildPlaceholderQuestions(collectPlaceholders('검토 감사합니다. 반영할게요.')), []);
-  assert.deepEqual(buildPlaceholderQuestions([]), []);
+  assert.deepEqual(buildPlaceholderQuestions('검토 감사합니다. 반영할게요.'), []);
+  assert.deepEqual(buildPlaceholderQuestions(''), []);
+  assert.deepEqual(buildPlaceholderQuestions(undefined), []);
 });
 
-test('같은 자리표시자는 한 번만 묻고, 개수 상한을 넘기지 않는다', () => {
+test('🔴 2026-12-22 — 같은 이름의 칸은 자리마다 따로 묻고(앞 문맥 포함), 개수 상한을 넘기지 않는다', () => {
   const draft = '[날짜]에 보내고 [날짜]에 확인할게요.';
-  assert.equal(buildPlaceholderQuestions(collectPlaceholders(draft)).length, 1);
-  const many = Array.from({ length: 10 }, (_, i) => `[칸${i}]`);
+  const questions = buildPlaceholderQuestions(draft);
+  assert.deepEqual(questions.map((q) => q.label), ['날짜 (1/2)', '날짜 (2/2)']);
+  assert.deepEqual(questions.map((q) => q.id), ['[날짜]#1', '[날짜]#2']);
+  assert.equal(questions[0].context, '');
+  assert.equal(questions[1].context, '[날짜]에 보내고 ');
+  const many = Array.from({ length: 10 }, (_, i) => `[칸${i}]`).join(' ');
   assert.equal(buildPlaceholderQuestions(many).length, MAX_PLACEHOLDER_QUESTIONS);
-  assert.deepEqual(buildPlaceholderQuestions(['[ ]', 7, null]), []);
+  assert.deepEqual(buildPlaceholderQuestions('[ ] 만'), []);
 });
 
 test('🔴 답하지 않은 칸은 빠진다 — 빈 값을 대입하면 경고도 없이 문장에 구멍이 난다', () => {
-  const questions = buildPlaceholderQuestions(collectPlaceholders(DELAY_DRAFT));
+  const questions = buildPlaceholderQuestions(DELAY_DRAFT);
   const list = buildAnswerList(questions, { '[지연 이유]': '   ', '[예상 일정]': '다음 주' });
   assert.deepEqual(list, [{ placeholder: '[예상 일정]', question: '예상 일정', answer: '다음 주' }]);
   assert.deepEqual(buildAnswerList(questions, {}), []);
@@ -268,7 +273,7 @@ test('답은 상한 길이로 자른다', () => {
 });
 
 test('🔴 L29 — 답은 자리표시자에 대입된다 (LLM 재호출 없음), 답 안 한 칸은 남는다', () => {
-  const questions = buildPlaceholderQuestions(collectPlaceholders(DELAY_DRAFT));
+  const questions = buildPlaceholderQuestions(DELAY_DRAFT);
   const list = buildAnswerList(questions, { '[지연 이유]': 'QA에서 결함 발견' });
   const filled = fillPlaceholders(DELAY_DRAFT, list);
   assert.ok(filled.includes('QA에서 결함 발견 때문이며'));
@@ -276,11 +281,48 @@ test('🔴 L29 — 답은 자리표시자에 대입된다 (LLM 재호출 없음)
   assert.deepEqual(collectPlaceholders(filled), ['[예상 일정]']);
 });
 
-test('같은 자리표시자가 여러 번 나오면 전부 채운다', () => {
+test('자리 지정이 없는 답(이름이 한 번만 나온 칸)은 예전처럼 그 이름을 전부 채운다', () => {
   const filled = fillPlaceholders('[날짜]에 보내고 [날짜]에 확인할게요.', [
     { placeholder: '[날짜]', answer: '금요일' },
   ]);
   assert.equal(filled, '금요일에 보내고 금요일에 확인할게요.');
+});
+
+/** 2026-12-22 실브라우저에서 나온 초안 그대로 — 기존 기한과 새 제안이 같은 이름이었다. */
+const SAME_LABEL_DRAFT =
+  '말씀하신 시점인 [날짜 및 시간]까지 검토를 마치기는 조금 빠듯해 보입니다. ' +
+  '배포 전에 승인이 필요하시다면 검토 가능한 일정을 [날짜 및 시간]으로 함께 정하면 좋겠습니다.';
+
+test('🔴 2026-12-22 — 새 제안 칸 하나만 채우면 기존 기한 칸은 그대로 남는다 (일괄 치환 금지)', () => {
+  const questions = buildPlaceholderQuestions(SAME_LABEL_DRAFT);
+  assert.equal(questions.length, 2);
+  const list = buildAnswerList(questions, { [questions[1].id]: '다음 주 월요일 오전 10시' });
+  const filled = fillPlaceholders(SAME_LABEL_DRAFT, list);
+  assert.equal(
+    filled,
+    '말씀하신 시점인 [날짜 및 시간]까지 검토를 마치기는 조금 빠듯해 보입니다. ' +
+      '배포 전에 승인이 필요하시다면 검토 가능한 일정을 다음 주 월요일 오전 10시로 함께 정하면 좋겠습니다.',
+  );
+  assert.ok(!filled.startsWith('말씀하신 시점인 다음 주'), '원래 마감까지 바뀌었다');
+});
+
+test('🔴 2026-12-22 — 같은 이름의 칸을 각각 다른 값으로 채운다', () => {
+  const questions = buildPlaceholderQuestions(SAME_LABEL_DRAFT);
+  const list = buildAnswerList(questions, {
+    [questions[0].id]: '금요일 오후 3시',
+    [questions[1].id]: '다음 주 월요일 오전 10시',
+  });
+  const filled = fillPlaceholders(SAME_LABEL_DRAFT, list);
+  assert.ok(filled.startsWith('말씀하신 시점인 금요일 오후 3시까지'));
+  assert.ok(filled.includes('일정을 다음 주 월요일 오전 10시로'));
+  assert.deepEqual(collectPlaceholders(filled), []);
+});
+
+test('🔴 2026-12-22 — 사용자가 같은 이름 칸 하나를 지웠으면 몇 번째인지 믿을 수 없어 채우지 않는다', () => {
+  const questions = buildPlaceholderQuestions(SAME_LABEL_DRAFT);
+  const list = buildAnswerList(questions, { [questions[1].id]: '다음 주 월요일 오전 10시' });
+  const edited = SAME_LABEL_DRAFT.replace('[날짜 및 시간]', '금요일 오후 3시');
+  assert.equal(fillPlaceholders(edited, list), edited);
 });
 
 test('사용자가 이미 지운 자리표시자는 건너뛴다 — 편집본을 덮어쓰지 않는다', () => {
@@ -603,6 +645,18 @@ test('원문에 없는 수는 단어 대조를 넣어도 여전히 잡는다', (
 
 test('하이픈으로 붙은 수사도 낱말로 본다 — "four-person"', () => {
   assert.deepEqual(findUnverifiedSpecifics('4명입니다.', 'A four-person team.'), []);
+});
+
+/* ── reply-v10 (2026-12-22 실측) ────────────────────────────── */
+
+test('🔴 v10 — 원문에 있는 기한은 다시 쓰고, 칸마다 다른 이름을 쓰라는 규칙이 모든 방향에 실린다', () => {
+  for (const intent of REPLY_INTENTS) {
+    const { instruction } = buildReplyPayload({ text: SOURCE, intent, sourceLanguage: 'en', targetLanguage: 'ko' });
+    assert.ok(instruction.includes('never turned into a placeholder'), intent);
+    assert.ok(instruction.includes('never use the same label for two different values'), intent);
+  }
+  const schedule = buildReplyPayload({ text: SOURCE, intent: 'schedule', sourceLanguage: 'en', targetLanguage: 'ko' }).instruction;
+  assert.ok(schedule.includes('a request to do something "by" a given time counts as proposing that deadline'));
 });
 
 /* ── reply-v9 (2026-11-01 실측) ─────────────────────────────── */
