@@ -474,6 +474,13 @@ export default function RefinePopup({
 
   const finalText = edited ?? swapped.text;
   const isEdited = edited !== null && edited !== swapped.text;
+  /**
+   * 🔴 2026-12-22 점검 — **실패한 교정(`fallback`)으로는 넣기·예약·평가를 하지 않는다.** 폴백 교정문은 원문이거나
+   *    준비된 예시라, 「적용하기」가 살아 있으면 교정된 줄 알고 넣게 된다(예시면 원문이 그 문장으로 바뀐다).
+   *    사용자가 「직접 고치기」로 쓴 문장은 사용자 것이라 넣을 수 있다 — 적용·예약 둘 다(예약은 화면에 보이는 문장 `textToApply`를 적어 둔다).
+   *    Low + 퇴근 시간대(강제 예약)에서 교정이 실패해도 고친 문장은 예약으로 나갈 수 있다(2026-12-22 Codex 검증 지적).
+   */
+  const failed = result?.fallback === true;
 
   /**
    * S24 / Spec 부가 2 — Critical 메시지에 `[🚨 URGENT]` 태그.
@@ -1330,7 +1337,7 @@ export default function RefinePopup({
               <button type="button" className="sai-link" onClick={() => setEdited(null)}>
                 ↩ AI 교정문으로 되돌리기
               </button>
-              {isEdited && learning && <span className="sai-meta-green">수정한 내용이 학습에 반영돼요</span>}
+              {isEdited && learning && !failed && <span className="sai-meta-green">수정한 내용이 학습에 반영돼요</span>}
             </div>
           )}
 
@@ -1609,7 +1616,7 @@ export default function RefinePopup({
           {/* S26 / Spec 부가 5 — 의도 검증 피드백(👍/👎) + 포인트. 🔴 저장되는 것은 집계 수치
               두 개뿐이고, "무엇이 별로였는지" 같은 자유 서술은 받지 않는다(`lib/feedback.js`).
               🔴 한 결과에 한 번만 받는다 — 연타로 포인트를 쌓는 경로를 만들지 않는다. */}
-          {result && !loading && !error && (
+          {result && !failed && !loading && !error && (
             <span className="sai-feedback">
               {feedbackGiven ? (
                 <span className="sai-feedback-done">의견 고마워요{feedbackAward}</span>
@@ -1670,7 +1677,7 @@ export default function RefinePopup({
             /* 🔴 Spec 필수 6 — Low + 오프타임에서는 **즉시 넣기 경로를 없앤다**(2026-08-13 사용자
                지시). 예전에는 「그래도 지금 넣기」를 나란히 뒀는데, 그러면 제한이 아니라 권유가
                된다. 지금 보내려면 **긴급도를 직접 올려야** 하고, 그 순간 확인 문구가 뜬다. */
-            <button type="button" className="sai-button sai-button-primary" onClick={onSchedule}>
+            <button type="button" className="sai-button sai-button-primary" onClick={() => onSchedule(textToApply)} disabled={failed && !isEdited}>
               🌙 {formatScheduleLabel(scheduleInfo.localParts)} 예약
             </button>
           ) : (
@@ -1692,8 +1699,8 @@ export default function RefinePopup({
                 <button
                   type="button"
                   className="sai-button sai-button-quiet"
-                  onClick={onSchedule}
-                  disabled={loading || !!error || !result}
+                  onClick={() => onSchedule(textToApply)}
+                  disabled={loading || !!error || !result || (failed && !isEdited)}
                   title={`${formatScheduleLabel(scheduleInfo.localParts)}에 알림을 받도록 적어 둬요`}
                 >
                   🌙 {formatScheduleLabel(scheduleInfo.localParts)} 예약
@@ -1703,7 +1710,8 @@ export default function RefinePopup({
                 type="button"
                 className="sai-button sai-button-primary"
                 onClick={() => onApply(textToApply)}
-                disabled={loading || !!error || !result}
+                disabled={loading || !!error || !result || (failed && !isEdited)}
+                title={failed && !isEdited ? '교정하지 못한 결과라 넣지 않아요 — 다시 만들거나 직접 고쳐 주세요' : undefined}
               >
                 적용하기
               </button>

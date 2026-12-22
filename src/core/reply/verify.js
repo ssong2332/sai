@@ -22,7 +22,7 @@
 import { occursIn } from '../refine/reasoning.js';
 
 /** `[날짜]`, `[the specific section]` — 줄바꿈 없는 40자 이내만 자리표시자로 본다. */
-const PLACEHOLDER_PATTERN = /\[([^[\]\n]{1,40})\]/g;
+export const PLACEHOLDER_PATTERN = /\[([^[\]\n]{1,40})\]/g;
 
 /**
  * 숫자 덩어리 — `2`, `14:00`, `8/21`, `3.5`, `482`.

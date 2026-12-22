@@ -21,14 +21,26 @@
  *    준 값이라 `answersToText`로 검증기에 「사용자 값」으로 넘긴다.
  */
 
+import { PLACEHOLDER_PATTERN } from './verify.js';
+
 /** 답변 하나의 최대 길이. 서버 `answers` 계약(`index.js`)과 같은 상한을 쓴다. */
 export const MAX_ANSWER_LENGTH = 200;
 
 /** 한 초안에서 묻는 자리표시자 수 상한 — 그 이상은 초안 안에서 직접 채우는 편이 빠르다. */
 export const MAX_PLACEHOLDER_QUESTIONS = 6;
 
+/** 같은 이름의 칸이 여러 개일 때 「어느 칸인지」 보여 줄 앞 문맥 길이. */
+const CONTEXT_CHARS = 18;
+
 /**
- * 자리표시자 목록(`collectPlaceholders` 결과, 대괄호 포함)을 질문 목록으로 바꾼다.
+ * 초안의 자리표시자를 질문 목록으로 바꾼다 — **나온 자리마다 하나씩**.
+ *
+ * 🔴 2026-12-22 실브라우저 점검 — 예전에는 같은 이름(`[날짜 및 시간]`)을 한 번만 묻고 **전부** 바꿨다. 모델이
+ *    「상대가 준 기존 기한」과 「내가 새로 제안할 일정」에 같은 이름을 쓰자, 입력칸 하나에 「다음 주 월요일 오전 10시」를
+ *    넣으니 원래 마감까지 월요일로 바뀌었다 — 사용자가 하지 않은 말이 보낼 문장에 들어간다.
+ *    이름이 같아도 자리마다 뜻이 다를 수 있으므로 자리마다 묻고, 어느 자리인지 앞 문맥(`context`)을 붙인다.
+ *    이름이 한 번만 나오면 예전과 같다(id = 자리표시자).
+ *
  * 🔴 라벨은 모델이 쓴 그대로다. 프롬프트가 자리표시자를 **검토 언어(사용자의 언어)**로 쓰게 하므로
  *    (`prompt.js` NO_FABRICATION_RULE · COMPOSE_ORDER_RULE) 한국어 사용자에게는 `지연 이유`처럼
  *    보인다. 라벨을 질문문으로 다시 꾸미지 않는다 — 조사·어미를 붙이다 뜻이 틀어지면 질문이
@@ -37,13 +49,33 @@ export const MAX_PLACEHOLDER_QUESTIONS = 6;
  * @param {string[]} placeholders 예: `['[지연 이유]', '[예상 일정]']`
  * @returns {{id: string, placeholder: string, label: string}[]}
  */
-export function buildPlaceholderQuestions(placeholders = []) {
+export function buildPlaceholderQuestions(draft = '') {
+  const text = String(draft ?? '');
+  const found = [...text.matchAll(PLACEHOLDER_PATTERN)];
+  const totals = new Map();
+  for (const match of found) totals.set(match[0], (totals.get(match[0]) ?? 0) + 1);
+  const seen = new Map();
   const out = [];
-  for (const placeholder of placeholders) {
-    if (typeof placeholder !== 'string') continue;
-    const label = placeholder.replace(/^\[|\]$/g, '').trim();
+  for (const match of found) {
+    const placeholder = match[0];
+    const occurrence = seen.get(placeholder) ?? 0;
+    seen.set(placeholder, occurrence + 1);
+    const label = match[1].trim();
     if (label === '') continue;
-    out.push({ id: placeholder, placeholder, label });
+    const total = totals.get(placeholder);
+    if (total === 1) {
+      out.push({ id: placeholder, placeholder, label, occurrence: 0, total: 1, context: '' });
+    } else {
+      const before = text.slice(Math.max(0, match.index - CONTEXT_CHARS), match.index).trimStart();
+      out.push({
+        id: `${placeholder}#${occurrence + 1}`,
+        placeholder,
+        label: `${label} (${occurrence + 1}/${total})`,
+        occurrence,
+        total,
+        context: before,
+      });
+    }
     if (out.length >= MAX_PLACEHOLDER_QUESTIONS) break;
   }
   return out;
@@ -53,7 +85,7 @@ export function buildPlaceholderQuestions(placeholders = []) {
  * 화면 상태(`{placeholder: '답'}`)를 답변 목록으로 바꾼다.
  * 답하지 않은 항목은 **빠진다** — 빈 값으로 대입하면 문장에 구멍이 생기고, 그 구멍은 경고도 안 뜬다.
  *
- * @returns {{placeholder: string, question: string, answer: string}[]}
+ * @returns {{placeholder: string, question: string, answer: string, occurrence?: number, total?: number}[]}
  */
 export function buildAnswerList(questions = [], answers = {}) {
   const out = [];
@@ -62,7 +94,8 @@ export function buildAnswerList(questions = [], answers = {}) {
     if (typeof raw !== 'string') continue;
     const answer = raw.trim().slice(0, MAX_ANSWER_LENGTH);
     if (answer === '') continue;
-    out.push({ placeholder: item.placeholder, question: item.label, answer });
+    const slot = item.total > 1 ? { occurrence: item.occurrence, total: item.total } : {};
+    out.push({ placeholder: item.placeholder, question: item.label, answer, ...slot });
   }
   return out;
 }
@@ -110,22 +143,44 @@ function adjustParticle(value, after) {
 }
 
 /**
- * 초안의 자리표시자를 사용자가 준 답으로 바꾼다. **같은 자리표시자가 여러 번 나오면 전부** 바꾼다.
+ * 초안의 자리표시자를 사용자가 준 답으로 바꾼다.
+ * - 자리 지정이 없는 답(`occurrence` 없음 — 이름이 한 번만 나온 칸)은 그 이름을 **전부** 바꾼다(예전 동작).
+ * - 자리 지정이 있는 답(이름이 여러 번 나온 칸)은 **그 자리만** 바꾼다.
+ *   🔴 지금 문장에 그 이름이 모델 초안과 다른 개수로 남아 있으면(사용자가 하나를 지우거나 고침) 몇 번째인지
+ *      믿을 수 없으므로 **채우지 않는다** — 칸은 남고 「채워 주세요」가 짚는다. 엉뚱한 자리를 채우는 것보다 낫다.
  * 🔴 대상은 사용자가 **지금 편집 중인 문장**이다 — 모델 원본에 대입하면 사용자가 손으로 고친
  *    부분이 사라진다. 사용자가 이미 지운 자리표시자는 그냥 건너뛴다.
  *
  * @param {string} draft
- * @param {{placeholder: string, answer: string}[]} answerList
+ * @param {{placeholder: string, answer: string, occurrence?: number, total?: number}[]} answerList
  * @returns {string}
  */
 export function fillPlaceholders(draft, answerList = []) {
   let out = String(draft ?? '');
-  for (const { placeholder, answer } of answerList) {
-    if (!placeholder || !answer) continue;
+  const groups = new Map();
+  for (const item of answerList) {
+    if (!item?.placeholder || !item.answer) continue;
+    if (!groups.has(item.placeholder)) groups.set(item.placeholder, []);
+    groups.get(item.placeholder).push(item);
+  }
+  for (const [placeholder, items] of groups) {
     const parts = out.split(placeholder);
-    if (parts.length === 1) continue;
+    const count = parts.length - 1;
+    if (count === 0) continue;
+    const byIndex = new Map();
+    for (const { answer, occurrence, total } of items) {
+      if (Number.isInteger(occurrence) && total > 1) {
+        if (count === total) byIndex.set(occurrence, answer);
+      } else {
+        for (let index = 0; index < count; index += 1) byIndex.set(index, answer);
+      }
+    }
     out = parts
-      .map((part, index) => (index === 0 ? part : answer + adjustParticle(answer, part)))
+      .map((part, index) => {
+        if (index === 0) return part;
+        const answer = byIndex.get(index - 1);
+        return answer === undefined ? placeholder + part : answer + adjustParticle(answer, part);
+      })
       .join('');
   }
   return out;

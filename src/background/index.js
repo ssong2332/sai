@@ -185,13 +185,13 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
  *
  * | 상태 | 뜻 | 사용자가 할 일 |
  * |---|---|---|
- * | 401 | 토큰이 없거나 만료·위조 | 사이드 패널에서 로그인 |
+ * | 401 | 토큰이 없거나 만료·위조 | 사이드 패널 → 설정 → 연결된 서비스 → 구글 계정 로그인 (`sidepanel/App.jsx` 「연결된 서비스」 카드) |
  * | 429 | 오늘 사용 한도 초과 | 내일 다시 (상한은 `functions/refineQuota.js`) |
  */
 const AUTH_FAILURE_NOTICES = {
   401: {
     reason: 'unauthorized',
-    notice: '로그인이 필요해요. 사이드 패널을 열고 구글 계정으로 로그인해 주세요.',
+    notice: '로그인이 필요해요. 사이드 패널 → 설정(톱니) → 연결된 서비스 → 구글 계정 「로그인」을 눌러 주세요.',
   },
   429: {
     reason: 'daily-limit',

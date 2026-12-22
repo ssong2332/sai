@@ -82,7 +82,13 @@
  * v9 (2026-11-01 실측) — 🔴 `clarify`(세부 코멘트 요청) 초안이 질문 없이 약속으로 끝났다(6/6) → 질문 최소 1개를
  *   의무로. 🔴 `accept`에 원문에 없는 「벌써」(2/6) → 공통 `REPLY_RULE`에 평가·감정 부사 금지.
  */
-export const REPLY_PROMPT_VERSION = 'reply-v9';
+/**
+ * v10 (2026-12-22 실브라우저 점검) — 🔴 `schedule`이 상대가 준 기한을 지운다. 「Could you review … by Friday at 3 PM?」에
+ *   초안이 기존 기한을 `[날짜 및 시간]`으로 비우거나(같은 이름을 새 제안 칸에도 써서 한 번에 함께 채워졌다), 기한을 빼고
+ *   「언제 가능한지」를 묻는 요청으로 읽었다(기준선 실측 4건 중 4건). 원문에 있는 값은 그대로 다시 쓰고, `by <시각>` 요청은
+ *   기한 제안으로 보며, 칸마다 다른 이름을 쓰게 한다. 코드 쪽 방어는 `questions.js`(칸마다 묻고 그 자리만 채움).
+ */
+export const REPLY_PROMPT_VERSION = 'reply-v10';
 
 /**
  * 회신 의도 6종. 🔴 이 키 집합이 계약이다 — `schema.js`·`decode/schema.js`가 화이트리스트로
@@ -137,8 +143,10 @@ const INTENT_RULES = {
    */
   schedule:
     'The reader wants to settle the TIMING. First check what the ORIGINAL actually does. ' +
-    'If it PROPOSES a deadline, date, or time: acknowledge it, say that timing is difficult, and ' +
-    'ask to agree on a workable one. ' +
+    'If it PROPOSES a deadline, date, or time — and a request to do something "by" a given time counts ' +
+    'as proposing that deadline: acknowledge it by restating that deadline exactly as the ORIGINAL ' +
+    "gives it (it is the sender's own value, never a placeholder), say that timing is difficult, and " +
+    "ask to agree on a workable one, leaving the reader's new timing as a placeholder. " +
     'If it instead ASKS the reader when something can be done or delivered: do NOT claim any timing ' +
     'was proposed and do NOT push back on a deadline — acknowledge the question, name when, and ' +
     'close by offering to adjust if that timing does not work for them. ' +
@@ -226,7 +234,13 @@ const NO_FABRICATION_RULE =
   'This applies equally to VAGUE timing. Phrases like "by this week", "by tomorrow", "shortly", ' +
   '"in a few days", "as soon as possible", or "by end of day" are commitments too — the recipient ' +
   'reads them as a deadline — and being vague does not make them safe. Use a placeholder for the ' +
-  'timing instead, unless the ORIGINAL or the reader supplied it.';
+  'timing instead, unless the ORIGINAL or the reader supplied it. ' +
+  // 🔴 v10 — 원문의 기한을 빈칸으로 비우고, 새 제안 칸과 같은 이름을 써서 한 번에 채워졌다(2026-12-22).
+  'A value that DOES appear in the ORIGINAL (for example its own deadline) is restated as written — ' +
+  'never turned into a placeholder. Give each placeholder a label that says what it holds, and never ' +
+  'use the same label for two different values: a time the reader proposes is labelled as the ' +
+  "reader's proposal (in Korean e.g. \"[제안할 날짜와 시간]\"), so it cannot be mistaken for the " +
+  "ORIGINAL's deadline.";
 
 /**
  * 🔴 구성 규칙 (v3) — 의도와 무관한 공통 규칙이다.

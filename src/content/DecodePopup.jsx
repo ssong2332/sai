@@ -12,7 +12,7 @@ import SaiMark from '../assets/SaiMark.jsx';
 import { useLoadingMessages } from './useLoadingMessages.js';
 import { REPLY_INTENTS, REPLY_INTENT_LABELS } from '../core/reply/prompt.js';
 import { buildPlaceholderQuestions } from '../core/reply/questions.js';
-import { verifyReplyDraft, collectPlaceholders } from '../core/reply/verify.js';
+import { verifyReplyDraft } from '../core/reply/verify.js';
 import { copyToClipboard } from './applyText.js';
 
 const URGENCY_ORDER = { LOW: 0, NORMAL: 1, CRITICAL: 2 };
@@ -304,7 +304,7 @@ export function ReplyPanel({
    * 🔴 L29 — 질문은 **모델이 낸 초안**의 자리표시자에서 만든다. 편집본에서 만들면 사용자가 칸을
    *    하나 채울 때마다 질문이 사라지며 입력란이 흔들린다.
    */
-  const questions = modelDraft === null ? [] : buildPlaceholderQuestions(collectPlaceholders(modelDraft));
+  const questions = modelDraft === null ? [] : buildPlaceholderQuestions(modelDraft);
 
   const body = (
     <>
@@ -478,6 +478,8 @@ function QuestionCard({ questions, answers, onChange, onSubmit, onSkip }) {
         <div key={item.id} className="sai-reply-ask-item">
           <label className="sai-reply-ask-q" htmlFor={`sai-reply-ask-${index}`}>
             {item.label}
+            {/* 같은 이름의 칸이 여러 개면 어느 자리인지 앞 문맥으로 보여 준다(`questions.js`). */}
+            {item.context && <span className="sai-reply-ask-ctx">…{item.context} ___</span>}
           </label>
           <input
             id={`sai-reply-ask-${index}`}

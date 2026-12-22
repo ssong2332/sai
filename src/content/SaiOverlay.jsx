@@ -836,7 +836,7 @@ export default function SaiOverlay({ autoButton = true }) {
     (withAnswers) => {
       if (!replyAsk) return;
       if (withAnswers) {
-        const questions = buildPlaceholderQuestions(collectPlaceholders(replyResult?.draft ?? ''));
+        const questions = buildPlaceholderQuestions(replyResult?.draft ?? '');
         const list = buildAnswerList(questions, replyAnswers);
         setReplyDraftText((prev) => fillPlaceholders(prev, list));
         setReplySentAnswers(answersToText(list));
@@ -1206,7 +1206,8 @@ export default function SaiOverlay({ autoButton = true }) {
    * Spec 필수 6 — Low + 오프타임에서 "예약" 선택. 우리가 실제로 강제하는 것은 우리 자신의
    * 삽입 동작뿐이므로(RefinePopup 헤더 주석 참조), 텍스트를 넣지 않고 제안을 확인만 시킨다.
    */
-  const acceptSchedule = async () => {
+  // 🔴 2026-12-22 — `text`는 팝업에 보이는 문장(사용자가 고쳤으면 고친 문장). 예전엔 늘 `result.refined`를 적어 고친 내용이 사라졌다.
+  const acceptSchedule = async (text) => {
     if (!scheduleInfo?.localParts) return;
     const weekday = ['일', '월', '화', '수', '목', '금', '토'][scheduleInfo.localParts.weekday];
     const hh = String(scheduleInfo.localParts.hour).padStart(2, '0');
@@ -1219,7 +1220,7 @@ export default function SaiOverlay({ autoButton = true }) {
      *    **"넣지 않고 적어 뒀다"**고 말하고, 사이드패널에서 다시 꺼내 볼 수 있게 한다.
      */
     const outcome = await addReservation({
-      text: result?.refined ?? '',
+      text: text ?? result?.refined ?? '',
       recipientName: recipient?.name ?? '상대',
       sendAtLabel: label,
       sendAtISO: scheduleInfo.sendAt ?? null,
@@ -1915,7 +1916,8 @@ export default function SaiOverlay({ autoButton = true }) {
               loading={loading}
               error={error}
               onUrgencyChange={changeUrgency}
-              onApply={(finalText) => applyToTarget(finalText ?? result?.refined, result?.refined)}
+              // 🔴 2026-12-22 — 실패한 교정(fallback)을 고쳐 넣으면 AI 교정문이 아니라 원문·예시를 고친 것이라 학습하지 않는다(aiText 없음).
+              onApply={(finalText) => applyToTarget(finalText ?? result?.refined, result?.fallback ? null : result?.refined)}
               onClose={closeOverlay}
               scheduleInfo={scheduleInfo}
               recipientLabel={recipient?.name ?? '상대'}
